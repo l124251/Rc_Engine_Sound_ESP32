@@ -12,7 +12,6 @@
  */
 
 // #define SPI_DASHBOARD // A 0.96" SPI LCD is used as dashboard: https://www.ebay.ch/itm/174458054566?hash=item289e82a7a6:g:LpAAAOSwtL1fdDtI
-// #define WIRELESS_DASHBOARD // (fork 新功能, 见下方说明) 启用前需打开 0_generalSettings.h 的 ENABLE_WIRELESS
  //#define FREVIC_DASHBOARD // Alternative Dashboard from Vrevic (for now you need to define it in src/dashboard.h): https://www.rc-modellbau-portal.de/index.php?threads/esp32-arduino-rc-sound-und-licht-controller.7183/post-490891
 /* WARNING:
  * Pins 18 (SCL), 19 (DC), 21 (RES) & 23 (SDA) are used for the dashboard in this case!
@@ -27,8 +26,8 @@ uint8_t dashRotation = 1; // 3 = normal, 1 = upside down
 // Shaker / 侧灯 / 蓝闪灯可与仪表盘同时使用.
 // 与 SPI_DASHBOARD 互斥; 需要 0_generalSettings.h 中的 ENABLE_WIRELESS.
 // 副板 MAC 在副板开机串口打印, 填入下方数组 (规则同 10_Trailer.h).
-// #define WIRELESS_DASHBOARD
-uint8_t defaultDashBroadcastAddress[] = {0xFE, 0x49, 0x01, 0x00, 0x00, 0x10}; // 仪表盘副板 MAC 地址
+#define WIRELESS_DASHBOARD
+uint8_t defaultDashBroadcastAddress[] = {0xB4, 0xBF, 0xE9, 0x6B, 0x26, 0xE0}; // 仪表盘副板 MAC 地址 (实测: B4:BF:E9:6B:26:E0)
 uint16_t dashKeepaliveMillis = 1000; // 无变化时的兜底发送周期 (副板据此判断失联)
 
 

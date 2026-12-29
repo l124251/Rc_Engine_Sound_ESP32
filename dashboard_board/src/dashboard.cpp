@@ -13,15 +13,20 @@
 
 Dashboard::Dashboard() {}
 
-void Dashboard::init(uint8_t value)
+void Dashboard::init(uint8_t value, bool showLogo, bool ipsPanel)
 {
     _tft.init();
     _tft.setRotation(value); // 3 = normal, 1 = upside down
+    if (ipsPanel)
+        _tft.invertDisplay(false); // fork: IPS 屏无需 REDTAB 反相, 恢复黑底
     _tft.fillScreen(TFT_BLACK);
-    drawLogo(0, 0, logo_thediyguy, 80, 80);
-    _tft.drawCentreString("Powered by", 120, 34, 1);
-    _tft.drawCentreString("TheDIYGuy999", 120, 46, 1);
-    delay(1500);
+    if (showLogo)
+    { // fork: 开机 logo 画面可关闭
+        drawLogo(0, 0, logo_thediyguy, 80, 80);
+        _tft.drawCentreString("Powered by", 120, 34, 1);
+        _tft.drawCentreString("TheDIYGuy999", 120, 46, 1);
+        delay(1500);
+    }
     _tft.fillScreen(TFT_BLACK);
     drawFrame();
     setSpeed(0);
@@ -71,6 +76,11 @@ void Dashboard::setFogLightIndicator(boolean on)
 void Dashboard::setGear(int8_t value)
 {
     char symbol = ' ';
+    if (value == -99)
+    { // fork: 失联时清除档位显示
+        drawGear(symbol);
+        return;
+    }
     if (value == -1)
     {
         symbol = 'R';

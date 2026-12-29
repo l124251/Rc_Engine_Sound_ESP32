@@ -23,6 +23,8 @@
 // ===== 用户可调 =====
 uint8_t dashRotation = 1;      // 3 = 正常, 1 = 上下颠倒 (与主板一致)
 uint16_t linkTimeoutMs = 1500; // 超过此时间未收到新数据 => 判定失联
+bool dashShowLogo = true;      // 开机画面: true = TheDIYGuy999 logo, false = 直接扫针动画
+bool dashIpsPanel = true;      // 本屏为 IPS 版本: true = 关闭 REDTAB 色彩反相 (黑底); 普通 TFT 屏设 false
 
 // ===== 数据包 (必须与主板 dash_message 完全一致) =====
 typedef struct dash_message
@@ -108,7 +110,7 @@ void setup()
   Serial.begin(115200);
 
   // 屏初始化 + 开机动画
-  dashboard.init(dashRotation);
+  dashboard.init(dashRotation, dashShowLogo, dashIpsPanel);
   startAnimation();
 
   // ESP-NOW 初始化 (与拖车接收端同款流程)
