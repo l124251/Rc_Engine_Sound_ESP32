@@ -11,7 +11,8 @@
  * modify the Setup43_ST7735_ESP32_80x160.h file if you use other pins for the display connection
  */
 
- //#define SPI_DASHBOARD // A 0.96" SPI LCD is used as dashboard: https://www.ebay.ch/itm/174458054566?hash=item289e82a7a6:g:LpAAAOSwtL1fdDtI
+// #define SPI_DASHBOARD // A 0.96" SPI LCD is used as dashboard: https://www.ebay.ch/itm/174458054566?hash=item289e82a7a6:g:LpAAAOSwtL1fdDtI
+// #define WIRELESS_DASHBOARD // (fork 新功能, 见下方说明) 启用前需打开 0_generalSettings.h 的 ENABLE_WIRELESS
  //#define FREVIC_DASHBOARD // Alternative Dashboard from Vrevic (for now you need to define it in src/dashboard.h): https://www.rc-modellbau-portal.de/index.php?threads/esp32-arduino-rc-sound-und-licht-controller.7183/post-490891
 /* WARNING:
  * Pins 18 (SCL), 19 (DC), 21 (RES) & 23 (SDA) are used for the dashboard in this case!
@@ -20,6 +21,16 @@
  */
 
 uint8_t dashRotation = 1; // 3 = normal, 1 = upside down
+
+// ===== 无线仪表盘 (fork 新功能) =====
+// 仪表盘渲染交给第二块 ESP32 (经 ESP-NOW), 主板 18/19/21/23 引脚保持空闲,
+// Shaker / 侧灯 / 蓝闪灯可与仪表盘同时使用.
+// 与 SPI_DASHBOARD 互斥; 需要 0_generalSettings.h 中的 ENABLE_WIRELESS.
+// 副板 MAC 在副板开机串口打印, 填入下方数组 (规则同 10_Trailer.h).
+// #define WIRELESS_DASHBOARD
+uint8_t defaultDashBroadcastAddress[] = {0xFE, 0x49, 0x01, 0x00, 0x00, 0x10}; // 仪表盘副板 MAC 地址
+uint16_t dashKeepaliveMillis = 1000; // 无变化时的兜底发送周期 (副板据此判断失联)
+
 
 #define MAX_REAL_SPEED 110
 int manualGearRatios[3] = {305, 165, 100}; // TAMIYA gear ratios: 1st 1:32.49, 2nd 1:17.66, 3rd 1:10.66, value div 100 (used for real shifting transmissions only!)

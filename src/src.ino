@@ -58,6 +58,14 @@ char codeVersion[] = "9.15.0-b8"; // Software revision.
 #include "./9_Dashboard.h"       // <<------- Dashboard related adjustments
 #include "./10_Trailer.h"        // <<------- Trailer related adjustments
 
+// 仪表盘模式互斥保护: SPI 本地屏与无线副板屏只能二选一 (fork 新增)
+#if defined SPI_DASHBOARD && defined WIRELESS_DASHBOARD
+#error "SPI_DASHBOARD and WIRELESS_DASHBOARD are mutually exclusive! Use only one of them in 9_Dashboard.h"
+#endif
+#if defined WIRELESS_DASHBOARD && not defined ENABLE_WIRELESS
+#error "WIRELESS_DASHBOARD requires ENABLE_WIRELESS in 0_generalSettings.h (ESP-NOW transport)"
+#endif
+
 // TODO = Things to clean up!
 
 //
@@ -539,6 +547,25 @@ typedef struct struct_message
 
 // Create a struct_message called trailerData
 struct_message trailerData;
+
+// ===== 无线仪表盘数据包 (fork 新功能, 与副板 dashboard_board 固件必须保持一致) =====
+#if defined WIRELESS_DASHBOARD
+typedef struct dash_message
+{ // This is the dashboard data packet
+  uint32_t seq;           // 心跳序号 (每次发送 +1)
+  uint16_t rpm;           // 已平滑的转速指针值
+  uint16_t speed;         // 已换算的车速指针值 (0 - MAX_REAL_SPEED)
+  uint16_t fuel;          // 油量 (0-100, 由电池电压映射)
+  uint16_t adblue;        // AdBlue (0-100)
+  uint16_t voltage;       // 电池电压, 单位 0.01V (无电池保护时为 0)
+  uint16_t voltThreshold; // 电压显示下限, 单位 0.01V
+  int8_t gear;            // -1 = 倒档, 0 = 空挡, 1.. = 前进档
+  uint8_t flags;          // bit0 左转向 bit1 右转向 bit2 近光 bit3 远光 bit4 雾灯 bit5 引擎运转
+} dash_message;
+
+dash_message dashData;     // 当前帧
+dash_message dashDataOld;  // 上一帧 (变化检测)
+#endif // WIRELESS_DASHBOARD
 #endif // --------------------------------------------------------------------------
 
 // The following variables are buffered in the eeprom an can be modified, using the web interface -----
@@ -1822,6 +1849,17 @@ void setupEspNow()
       return;
     }
   }
+
+#if defined WIRELESS_DASHBOARD
+  // Add peer: wireless dashboard board (fork 新功能)
+  memcpy(peerInfo.peer_addr, defaultDashBroadcastAddress, 6);
+  Serial.printf("Dashboard board MAC address: %02X:%02X:%02X:%02X:%02X:%02X\n", defaultDashBroadcastAddress[0], defaultDashBroadcastAddress[1], defaultDashBroadcastAddress[2], defaultDashBroadcastAddress[3], defaultDashBroadcastAddress[4], defaultDashBroadcastAddress[5]);
+  if (esp_now_add_peer(&peerInfo) != ESP_OK)
+  {
+    Serial.printf("Failed to add dashboard board peer\n");
+    return;
+  }
+#endif
 #else
   Serial.printf("ENABLE_WIRELESS option disabled, no WiFi configuration or ESP-Now Trailer!\n");
 #endif // ENABLE_WIRELESS
@@ -5907,6 +5945,198 @@ void updateDashboard()
   }
 }
 
+// ----------------------------------------------------------------------
+// 无线仪表盘发送 (fork 新功能)
+// 与 updateDashboard() 相同的计算与指针平滑逻辑, 但不直接驱动屏幕,
+// 而是打包 dashData 经 ESP-NOW 发给副板渲染. 仅在状态变化或超时兜底时发送.
+void wirelessDashboardControl()
+{
+#if defined ENABLE_WIRELESS && defined WIRELESS_DASHBOARD
+  static uint16_t lastFrameTime = millis();
+  static uint32_t lastSendMillis = 0;
+  static uint32_t dashSeq = 0;
+
+  static uint16_t rpm = 0;
+  static uint16_t fuel = 0;
+  static uint16_t adblue = 0;
+  static bool startAnimationFinished = false;
+
+  static uint16_t rpmNeedle = 0;
+  static uint16_t speedNeedle = 0;
+  static uint16_t fuelNeedle = 0;
+  static uint16_t adblueNeedle = 0;
+
+  if (millis() - lastFrameTime > 40) // 与本地 SPI 版一致的帧率限制
+  {
+    lastFrameTime = millis();
+
+    // 开机扫针动画 (与 engineStartAnimation() 同步的数值版)
+    static bool animDirUp = true;
+    static int16_t animStep = 0;
+    bool animating = false;
+
+    if ((engineState == STARTING || engineState == RUNNING) && !startAnimationFinished)
+    {
+      animating = true;
+      // 单帧推进 (14ms 帧距在 40ms 主帧下每帧约推进 3 步)
+      for (int8_t rep = 0; rep < 3; rep++)
+      {
+        animStep = animStep + (animDirUp ? 1 : -1);
+        if (animDirUp && animStep >= 50)
+        {
+          animDirUp = false;
+        }
+        else if (!animDirUp && animStep <= 0)
+        {
+          animStep = 0;
+          animDirUp = true;
+          startAnimationFinished = true;
+          animating = false;
+          break;
+        }
+      }
+      int16_t p = (animStep < 0 ? 0 : (animStep > 50 ? 50 : animStep)); // clamp
+      speedNeedle = (SPEED_MAX - SPEED_MIN) * p / 50 + SPEED_MIN;
+      rpmNeedle = (RPM_MAX - RPM_MIN) * p / 50 + RPM_MIN;
+      fuelNeedle = (FUEL_MAX - FUEL_MIN) * p / 50 + FUEL_MIN;
+      adblueNeedle = (ADBLUE_MAX - ADBLUE_MIN) * p / 50 + ADBLUE_MIN;
+    }
+    else if (engineState == OFF)
+    {
+      startAnimationFinished = false;
+    }
+
+    if (!animating)
+    {
+      // Calculations (与 updateDashboard() 完全一致)
+      if (engineState == STARTING || engineState == RUNNING)
+      {
+        rpm = currentRpm * 450 / 500 + 50; // Idle rpm offset!
+
+#if defined BATTERY_PROTECTION
+        fuel = map_Generic<float, float, float, int16_t, int16_t>((batteryVoltage / numberOfCells), CUTOFF_VOLTAGE, FULLY_CHARGED_VOLTAGE, 0, 100);
+        if (fuel > 100)
+          fuel = 100;
+        if (fuel < 0)
+          fuel = 0;
+        if ((batteryVoltage / numberOfCells) < CUTOFF_VOLTAGE)
+          fuel = 0;
+#else
+        fuel = 90;
+#endif
+        adblue = 80;
+      }
+      else
+      {
+        rpm = currentRpm;
+        fuel = 0;
+        adblue = 0;
+      }
+
+      uint16_t speed;
+#if defined VIRTUAL_3_SPEED or defined VIRTUAL_16_SPEED_SEQUENTIAL or defined STEAM_LOCOMOTIVE_MODE
+      speed = currentSpeed;
+#else
+      if (!automatic)
+        speed = currentSpeed * 100 / manualGearRatios[selectedGear - 1]; // Manual transmission
+      else
+        speed = currentSpeed; // Automatic transmission
+#endif
+      speed = map(speed, 0, RPM_MAX, 0, MAX_REAL_SPEED);
+
+      // 指针平滑 (换挡时不跳变)
+      if (!gearUpShiftingInProgress && !gearDownShiftingInProgress)
+      {
+        speedNeedle = speed;
+      }
+
+      if (engineState == RUNNING)
+        rpmNeedle = rpm;
+      else
+      {
+        if (rpm > rpmNeedle)
+          rpmNeedle++;
+        if (rpm < rpmNeedle)
+          rpmNeedle--;
+      }
+      if (fuel > fuelNeedle)
+        fuelNeedle++;
+      if (fuel < fuelNeedle)
+        fuelNeedle--;
+      if (adblue > adblueNeedle)
+        adblueNeedle++;
+      if (adblue < adblueNeedle)
+        adblueNeedle--;
+    }
+
+    // 组装数据包
+    dashData.seq = ++dashSeq;
+    dashData.rpm = rpmNeedle;
+    dashData.speed = speedNeedle;
+    dashData.fuel = fuelNeedle;
+    dashData.adblue = adblueNeedle;
+#if defined BATTERY_PROTECTION
+    dashData.voltage = (uint16_t)(batteryVoltage * 100.0f + 0.5f);
+    dashData.voltThreshold = (uint16_t)(CUTOFF_VOLTAGE * numberOfCells * 100.0f + 0.5f);
+#else
+    dashData.voltage = 0;
+    dashData.voltThreshold = 0;
+#endif
+
+    if (neutralGear)
+      dashData.gear = 0;
+    else if (escInReverse)
+      dashData.gear = -1;
+    else
+      dashData.gear = automatic ? (int8_t)selectedAutomaticGear : (int8_t)selectedGear;
+
+    uint8_t flags = 0;
+    if (hazardsWhile5thWheelUnlocked)
+    {
+      if (indicatorSoundOn && (indicatorLon || hazard || unlock5thWheel || batteryProtection))
+        flags |= 0x01;
+      if (indicatorSoundOn && (indicatorRon || hazard || unlock5thWheel || batteryProtection))
+        flags |= 0x02;
+    }
+    else
+    {
+      if (indicatorSoundOn && (indicatorLon || hazard || batteryProtection))
+        flags |= 0x01;
+      if (indicatorSoundOn && (indicatorRon || hazard || batteryProtection))
+        flags |= 0x02;
+    }
+    if (lightsOn)
+      flags |= 0x04;
+    if (headLightsHighBeamOn || headLightsFlasherOn)
+      flags |= 0x08;
+    if (fogLightOn)
+      flags |= 0x10;
+    if (engineState == RUNNING)
+      flags |= 0x20;
+    dashData.flags = flags;
+
+    // 变化检测 + 超时兜底 (副板用 seq 判断失联)
+    bool changed = (dashData.rpm != dashDataOld.rpm ||
+                    dashData.speed != dashDataOld.speed ||
+                    dashData.fuel != dashDataOld.fuel ||
+                    dashData.adblue != dashDataOld.adblue ||
+                    dashData.voltage != dashDataOld.voltage ||
+                    dashData.gear != dashDataOld.gear ||
+                    dashData.flags != dashDataOld.flags);
+
+    if (changed || (millis() - lastSendMillis > dashKeepaliveMillis))
+    {
+      dashDataOld = dashData;
+      lastSendMillis = millis();
+      esp_err_t result = esp_now_send(0, (uint8_t *)&dashData, sizeof(dashData));
+#ifdef ESPNOW_DEBUG
+      Serial.printf("ESP-NOW dashboard data sent: %s (seq %u)\n", result == ESP_NOW_SEND_SUCCESS ? "OK" : "FAILED", dashSeq);
+#endif
+    }
+  }
+#endif
+}
+
 //
 // =======================================================================================================
 // NEOPIXEL WS2812 LED
@@ -6713,6 +6943,11 @@ void loop()
     // Dashboard control
 #if defined SPI_DASHBOARD
     updateDashboard();
+#endif
+
+    // Wireless dashboard control (fork 新功能, 数据经 ESP-NOW 发给副板)
+#if defined WIRELESS_DASHBOARD
+    wirelessDashboardControl();
 #endif
     xSemaphoreGive(xRpmSemaphore); // Now free or "Give" the semaphore for others.
   }
