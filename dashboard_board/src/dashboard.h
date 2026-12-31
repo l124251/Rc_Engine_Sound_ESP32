@@ -129,7 +129,7 @@ public:
      * (0,0) is the upper left corner if the connector is on the top.
      * Draws static dashboard elements and sets all values to 0.
      */
-    void init(uint8_t value, bool showLogo = true, bool ipsPanel = false);
+    void init(uint8_t value, int logoMode = 2, bool ipsPanel = false);
 
     // fork 新增: 运行时切换色彩反相 (IPS 屏黑底修复用)
     void setInvert(boolean on) { _tft.invertDisplay(on); }

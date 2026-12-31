@@ -13,19 +13,31 @@
 
 Dashboard::Dashboard() {}
 
-void Dashboard::init(uint8_t value, bool showLogo, bool ipsPanel)
+void Dashboard::init(uint8_t value, int logoMode, bool ipsPanel)
 {
     _tft.init();
     _tft.setRotation(value); // 3 = normal, 1 = upside down
     if (ipsPanel)
         _tft.invertDisplay(false); // fork: IPS 屏无需 REDTAB 反相, 恢复黑底
     _tft.fillScreen(TFT_BLACK);
-    if (showLogo)
-    { // fork: 开机 logo 画面可关闭
-        drawLogo(0, 0, logo_thediyguy, 80, 80);
-        _tft.drawCentreString("Powered by", 120, 34, 1);
-        _tft.drawCentreString("TheDIYGuy999", 120, 46, 1);
-        delay(1500);
+    switch (logoMode)
+    { // fork: 开机画面选择器 (0=无 2=TheDIYGuy 3=斯堪尼亚 5=Frevic; 1/4 需私有皮肤)
+        case 2:
+            drawLogo(0, 0, logo_thediyguy, 80, 80);
+            _tft.drawCentreString("Powered by", 120, 34, 1);
+            _tft.drawCentreString("TheDIYGuy999", 120, 46, 1);
+            delay(1500);
+            break;
+        case 3:
+            drawLogo(0, 0, logo_scania, 160, 80);
+            delay(1500);
+            break;
+        case 5:
+            drawLogo(0, 0, logo_frevic, 160, 80);
+            delay(1500);
+            break;
+        default:
+            break;
     }
     _tft.fillScreen(TFT_BLACK);
     drawFrame();

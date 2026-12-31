@@ -24,11 +24,11 @@
 // ===== 用户可调 =====
 uint8_t dashRotation = 1;      // 3 = 正常, 1 = 上下颠倒 (与主板一致)
 uint16_t linkTimeoutMs = 1500; // 超过此时间未收到新数据 => 判定失联
-bool dashShowLogo = true;      // 开机画面: true = TheDIYGuy999 logo, false = 直接扫针动画
+int dashBootLogo = 2;          // 开机画面: 0=无 1=JY->MAN(需私有皮肤) 2=TheDIYGuy 3=斯堪尼亚 4=奔驰(需私有皮肤) 5=Frevic
 bool dashIpsPanel = true;      // 本屏为 IPS 版本: true = 关闭 REDTAB 色彩反相 (黑底); 普通 TFT 屏设 false
 
 // ===== 双屏拓展 (screen2.h) =====
-bool dashScreen2Enabled = true; // 接了第二块屏才开 (GPIO5=CS2, GPIO2=DC2)
+bool dashScreen2Enabled = false; // 双屏拓展暂停, 接线后改 true // 接了第二块屏才开 (GPIO5=CS2, GPIO2=DC2)
 uint8_t s2Page = 0;             // 0=时钟 1=导航 2=倒车雷达 (倒车自动切2)
 uint32_t s2AutoReturnMs = 10000; // 倒车页 10 秒无倒车自动回时钟
 
@@ -187,7 +187,7 @@ void setup()
   Serial.begin(115200);
 
   // 屏初始化 + 开机动画
-  dashboard.init(dashRotation, dashShowLogo, dashIpsPanel);
+  dashboard.init(dashRotation, dashBootLogo, dashIpsPanel);
   startAnimation();
 
   // 第二块屏 (车载电脑页): 与主屏共享 SCL/SDI/RES, 独立 CS=GPIO5 DC=GPIO2
