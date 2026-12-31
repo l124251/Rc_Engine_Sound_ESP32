@@ -26,6 +26,7 @@ uint8_t dashRotation = 1;      // 3 = 正常, 1 = 上下颠倒 (与主板一致)
 uint16_t linkTimeoutMs = 1500; // 超过此时间未收到新数据 => 判定失联
 int dashBootLogo = 2;          // 开机画面: 0=无 1=JY->MAN(需私有皮肤) 2=TheDIYGuy 3=斯堪尼亚 4=奔驰(需私有皮肤) 5=Frevic
 bool dashIpsPanel = true;      // 本屏为 IPS 版本: true = 关闭 REDTAB 色彩反相 (黑底); 普通 TFT 屏设 false
+bool dashSwapIndicators = true; // 屏幕左右镜像: 屏装反(旋转180)时图标与实际相反, 设 true 互换左右转向图标
 
 // ===== 双屏拓展 (screen2.h) =====
 bool dashScreen2Enabled = false; // 双屏拓展暂停, 接线后改 true // 接了第二块屏才开 (GPIO5=CS2, GPIO2=DC2)
@@ -175,8 +176,13 @@ void renderFrame(dash_message &d, bool linkLost)
     dashboard.setVolt((float)d.voltage / 100.0f, (float)d.voltThreshold / 100.0f);
 
   dashboard.setGear(linkLost ? -99 : d.gear); // 失联时不显示档位
-  dashboard.setLeftIndicator(!linkLost && (d.flags & 0x01));
-  dashboard.setRightIndicator(!linkLost && (d.flags & 0x02));
+  bool indL = d.flags & 0x01, indR = d.flags & 0x02;
+  if (dashSwapIndicators)
+  { // fork: 屏幕物理朝向导致左右镜像时互换显示
+      bool t = indL; indL = indR; indR = t;
+  }
+  dashboard.setLeftIndicator(!linkLost && indL);
+  dashboard.setRightIndicator(!linkLost && indR);
   dashboard.setLowBeamIndicator(!linkLost && (d.flags & 0x04));
   dashboard.setHighBeamIndicator(!linkLost && (d.flags & 0x08));
   dashboard.setFogLightIndicator(!linkLost && (d.flags & 0x10));
