@@ -1,9 +1,12 @@
 #include "Arduino.h"
 #include <TFT_eSPI.h> // https://github.com/Bodmer/TFT_eSPI
 
-//#define FREVIC_DASHBOARD // Define this, if you awant to use the nice alternative dashboard from Frevic
+// #define FREVIC_DASHBOARD // Define this, if you awant to use the nice alternative dashboard from Frevic
+
+
 
 #ifndef FREVIC_DASHBOARD // Standard dashboard *********************************************************************************************************************
+
 /*
  * dashboard.h - Library to drive a 80x160px color LCD as rc truck dashboard
  *
@@ -129,9 +132,10 @@ public:
      * (0,0) is the upper left corner if the connector is on the top.
      * Draws static dashboard elements and sets all values to 0.
      */
-    void init(uint8_t value, int logoMode = 2, bool ipsPanel = false);
-
-    // fork 新增: 运行时切换色彩反相 (IPS 屏黑底修复用)
+    void init(uint8_t value, bool ipsPanel = false);
+    void showBootScreen(int logoMode, bool rgb);
+    void startDashboard(bool rgb);
+    void setColorOrder(bool rgb);
     void setInvert(boolean on) { _tft.invertDisplay(on); }
 
     /**
@@ -317,10 +321,6 @@ private:
 #define ADBLUE_CIRCLE_ANGLE_END \
     ADBLUE_CIRCLE_ANGLE_START + ADBLUE_CIRCLE_SEGMENTS *ADBLUE_CIRCLE_SEGMENT_ANGLE
 
-// #define INDICATOR_LEFT_CENTER_X SCREEN_WIDTH / 2 - 20
-// #define INDICATOR_LEFT_CENTER_Y 9
-// #define INDICATOR_RIGHT_CENTER_X SCREEN_WIDTH / 2 + 20
-// #define INDICATOR_RIGHT_CENTER_Y 9
 // Fredy
 #define INDICATOR_LEFT_CENTER_X SCREEN_WIDTH / 2 - 14
 #define INDICATOR_LEFT_CENTER_Y 7 // 8
@@ -335,7 +335,7 @@ private:
 #define gaugeColor 0x055D
 #define dataColor 0x0311
 #define purple 0xEA16
-#define needleColor 0xfa29 //The color of the speed and RPM indicator needles (light red for better visibility)
+#define needleColor TFT_RED //0xfa29 //The color of the speed and RPM indicator needles (light red for better visibility)
 
 const uint8_t LOW_BEAM_ICON[7][13] PROGMEM = {
     {1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1},
@@ -389,7 +389,10 @@ public:
      * (0,0) is the upper left corner if the connector is on the top.
      * Draws static dashboard elements and sets all values to 0.
      */
-    void init(uint8_t value);
+    void init(uint8_t value, bool ipsPanel = false);
+    void showBootScreen(int logoMode, bool rgb);
+    void startDashboard(bool rgb);
+    void setColorOrder(bool rgb);
 
     /**
      * Sets the state of the left turn signal.
@@ -493,4 +496,4 @@ private:
 
 #endif
 
-#endif // End of Frevic dashboard *********************************************************************************************************************
+#endif // End of Frevic dashboard ********************************************************************************************************************* 

@@ -561,6 +561,7 @@ typedef struct dash_message
   uint16_t voltThreshold; // 电压显示下限, 单位 0.01V
   int8_t gear;            // -1 = 倒档, 0 = 空挡, 1.. = 前进档
   uint8_t flags;          // bit0 左转向 bit1 右转向 bit2 近光 bit3 远光 bit4 雾灯 bit5 引擎运转
+  uint16_t auxCh;         // 副板屏2切页通道值 (1000-2000, 0=未启用)
 } dash_message;
 
 dash_message dashData;     // 当前帧
@@ -6115,6 +6116,11 @@ void wirelessDashboardControl()
       flags |= 0x20;
     dashData.flags = flags;
 
+    // 屏2切页通道 (闲置遥控器开关): 直接读 SBUS 原始值并映射到 1000-2000
+    dashData.auxCh = 0;
+    if (dashPageChannel != NONE && dashPageChannel <= 16)
+      dashData.auxCh = (uint16_t)map(SBUSchannels[dashPageChannel - 1], 172, 1811, 1000, 2000);
+
     // 变化检测 + 超时兜底 (副板用 seq 判断失联)
     bool changed = (dashData.rpm != dashDataOld.rpm ||
                     dashData.speed != dashDataOld.speed ||
@@ -6122,7 +6128,8 @@ void wirelessDashboardControl()
                     dashData.adblue != dashDataOld.adblue ||
                     dashData.voltage != dashDataOld.voltage ||
                     dashData.gear != dashDataOld.gear ||
-                    dashData.flags != dashDataOld.flags);
+                    dashData.flags != dashDataOld.flags ||
+      dashData.auxCh != dashDataOld.auxCh);
 
     if (changed || (millis() - lastSendMillis > dashKeepaliveMillis))
     {

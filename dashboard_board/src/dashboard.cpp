@@ -13,15 +13,47 @@
 
 Dashboard::Dashboard() {}
 
-void Dashboard::init(uint8_t value, int logoMode, bool ipsPanel)
+// fork 重构: 运行时色彩顺序 (写 ST7735 MADCTL 0x36 bit3, 与编译宏无关)
+void Dashboard::setColorOrder(bool rgb)
+{
+    uint8_t base;
+    switch (_tft.getRotation() & 3)
+    {
+        case 0:  base = 0xC4; break;
+        case 1:  base = 0xA0; break;
+        case 2:  base = 0x00; break;
+        default: base = 0x60; break;
+    }
+    if (!rgb)
+        base |= 0x08;
+    _tft.startWrite();
+    _tft.writecommand(0x36);
+    _tft.writedata(base);
+    _tft.endWrite();
+}
+
+// fork 重构: init 只做底层初始化
+void Dashboard::init(uint8_t value, bool ipsPanel)
 {
     _tft.init();
-    _tft.setRotation(value); // 3 = normal, 1 = upside down
     if (ipsPanel)
-        _tft.invertDisplay(false); // fork: IPS 屏无需 REDTAB 反相, 恢复黑底
+        _tft.invertDisplay(false);
+    _tft.setRotation(value); // 3 = normal, 1 = upside down
+}
+
+// fork 重构: 开机画面独立 (含私有 logo 1=JY->MAN 4=奔驰)
+void Dashboard::showBootScreen(int logoMode, bool rgb)
+{
+    setColorOrder(rgb);
     _tft.fillScreen(TFT_BLACK);
     switch (logoMode)
-    { // fork: 开机画面选择器 (0=无 2=TheDIYGuy 3=斯堪尼亚 5=Frevic; 1/4 需私有皮肤)
+    { // 0=无 1=JY->MAN 2=TheDIYGuy 3=斯堪尼亚 4=奔驰 5=Frevic
+        case 1:
+            drawLogo(0, 0, logo_jy, 160, 80);
+            delay(1500);
+            drawLogo(0, 0, logo_man, 160, 80);
+            delay(1500);
+            break;
         case 2:
             drawLogo(0, 0, logo_thediyguy, 80, 80);
             _tft.drawCentreString("Powered by", 120, 34, 1);
@@ -32,13 +64,23 @@ void Dashboard::init(uint8_t value, int logoMode, bool ipsPanel)
             drawLogo(0, 0, logo_scania, 160, 80);
             delay(1500);
             break;
+        case 4:
+            drawLogo(0, 0, logo_benz, 160, 80);
+            delay(1500);
+            break;
         case 5:
             drawLogo(0, 0, logo_frevic, 160, 80);
             delay(1500);
             break;
         default:
-            break;
+            break; // 0 = 无开机画面
     }
+}
+
+// fork 重构: 仪表盘独立启动 (红色表盘定制保留在 drawFrame 等函数中)
+void Dashboard::startDashboard(bool rgb)
+{
+    setColorOrder(rgb);
     _tft.fillScreen(TFT_BLACK);
     drawFrame();
     setSpeed(0);
@@ -88,11 +130,6 @@ void Dashboard::setFogLightIndicator(boolean on)
 void Dashboard::setGear(int8_t value)
 {
     char symbol = ' ';
-    if (value == -99)
-    { // fork: 失联时清除档位显示
-        drawGear(symbol);
-        return;
-    }
     if (value == -1)
     {
         symbol = 'R';
@@ -508,19 +545,50 @@ void Dashboard::drawLogo(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
 
 Dashboard::Dashboard() {}
 
-void Dashboard::init(uint8_t value)
+// fork 重构 (Frevic 分支): 运行时色彩顺序
+void Dashboard::setColorOrder(bool rgb)
+{
+    uint8_t base;
+    switch (_tft.getRotation() & 3)
+    {
+        case 0:  base = 0xC4; break;
+        case 1:  base = 0xA0; break;
+        case 2:  base = 0x00; break;
+        default: base = 0x60; break;
+    }
+    if (!rgb)
+        base |= 0x08;
+    _tft.startWrite();
+    _tft.writecommand(0x36);
+    _tft.writedata(base);
+    _tft.endWrite();
+}
+
+void Dashboard::init(uint8_t value, bool ipsPanel)
 {
     _tft.init();
     _tft.setRotation(value); // 3 = normal, 1 = upside down
+    if (ipsPanel)
+        _tft.invertDisplay(false);
+}
+
+// fork 重构: Frevic 分支开机画面 (皮肤默认序列: JY -> 斯堪尼亚)
+void Dashboard::showBootScreen(int logoMode, bool rgb)
+{
+    setColorOrder(rgb);
     _tft.fillScreen(TFT_BLACK);
-    drawLogo(0, 0, logo_thediyguy, 80, 80);
-    _tft.drawCentreString("Powered by", 120, 34, 1);
-    _tft.drawCentreString("TheDIYGuy999", 120, 46, 1);
-    delay(1500);
-    drawLogo(0, 0, logo_frevic, 160, 80);
+    if (logoMode == 0)
+        return;
+    drawLogo(0, 0, logo_jy, 160, 80);
     delay(1500);
     drawLogo(0, 0, logo_scania, 160, 80);
     delay(1500);
+}
+
+// fork 重构: Frevic 分支仪表盘独立启动
+void Dashboard::startDashboard(bool rgb)
+{
+    setColorOrder(rgb);
     _tft.fillScreen(TFT_BLACK);
     drawFrame();
     setSpeed(0);
@@ -618,18 +686,18 @@ void Dashboard::drawFrame()
     // Central display ----
     for (int i = 0; i <= 3; i++)
     {
-        _tft.fillRect(SCREEN_WIDTH / 4, 15 + (i * 12), (SCREEN_WIDTH / 4) * 2, 10, 0x0290);
+        _tft.fillRect(SCREEN_WIDTH / 4, 15 + (i * 12), (SCREEN_WIDTH / 4) * 2, 10,0x2104 ); //0x0290 //0x2104 // *FB Change TFT_DARKGRAY
     }
 
-    _tft.fillRect(SCREEN_WIDTH / 2 - 10, 17, 4, 4, TFT_DARKGREY);
-    _tft.fillRect(SCREEN_WIDTH / 2 - 5, 17, 4, 4, TFT_DARKGREY);
-    _tft.fillRect(SCREEN_WIDTH / 2, 17, 4, 4, TFT_DARKGREY);
-    _tft.fillRect(SCREEN_WIDTH / 2 + 5, 17, 4, 4, TFT_DARKGREY);
+    _tft.fillRect(SCREEN_WIDTH / 2 - 10, 17, 4, 4, TFT_WHITE);
+    _tft.fillRect(SCREEN_WIDTH / 2 - 5, 17, 4, 4, TFT_WHITE);
+    _tft.fillRect(SCREEN_WIDTH / 2, 17, 4, 4, TFT_WHITE);
+    _tft.fillRect(SCREEN_WIDTH / 2 + 5, 17, 4, 4, TFT_WHITE);
 
     drawPump(SCREEN_WIDTH / 2 - 3, 53, TFT_WHITE);
     drawPump(SCREEN_WIDTH / 2 - 3, 29, TFT_SKYBLUE);
 
-    _tft.fillRect(SCREEN_WIDTH / 2 - 2, 42, 4, 4, TFT_DARKGREY);
+    _tft.fillRect(SCREEN_WIDTH / 2 - 2, 42, 4, 4, TFT_WHITE);
     // Punto Rojo
     _tft.fillCircle(SCREEN_WIDTH - 5, 5, 2, TFT_RED);
     for (int i = 0; i <= 2; i++)
@@ -643,14 +711,14 @@ void Dashboard::drawFrame()
     // SPEED FREDY ----
     // Speed gauge outer ring segments
     drawArc(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, SPEED_CIRCLE_RADIUS,
-            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, 0x0290); // TFT_LIGHTGREY);
+            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, TFT_RED); // TFT_LIGHTGREY) 0x0290; *FB Change to RED
     drawArc(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, SPEED_CIRCLE_RADIUS - 1,
-            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, 0x0290); // TFT_LIGHTGREY);
+            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, TFT_RED); // TFT_LIGHTGREY); *FB Change to RED
     drawArc(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, SPEED_CIRCLE_RADIUS - 2,
-            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, 0x0290); // TFT_LIGHTGREY
+            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, TFT_RED); // TFT_LIGHTGREY *FB Change to RED
 
     drawArc(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, SPEED_CIRCLE_RADIUS - 4,
-            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, TFT_WHITE); // TFT_LIGHTGREY);
+            SPEED_CIRCLE_ANGLE_START, SPEED_CIRCLE_ANGLE_END, TFT_WHITE); // TFT_LIGHTGREY); *FB Change to White
 
     // Speed scale segments
     for (int16_t i = 0; i <= SPEED_CIRCLE_SEGMENTS; i++)
@@ -662,8 +730,8 @@ void Dashboard::drawFrame()
         }
         else
         {
-            color1 = purple;
-            color2 = purple;
+            color1 = TFT_RED; // *FB Change to RED
+            color2 = TFT_RED; // *FB Change to RED
         }
         if (i % 2 == 0)
         {
@@ -682,16 +750,16 @@ void Dashboard::drawFrame()
     // RPM Fredy ----
     // RPM gauge outer ring segments
     drawArc(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, RPM_CIRCLE_RADIUS,
-            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, 0x0290);
+            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, TFT_RED);
     drawArc(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, RPM_CIRCLE_RADIUS - 1,
-            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, 0x0290);
+            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, TFT_RED);
     drawArc(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, RPM_CIRCLE_RADIUS - 2,
-            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, 0x0290);
+            RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, TFT_RED);
 
     drawArc(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, RPM_CIRCLE_RADIUS - 4,
             RPM_CIRCLE_ANGLE_START, RPM_CIRCLE_ANGLE_END, TFT_WHITE);
 
-    // RPM scale segments
+    // RPM scale segments *FB changed to get high RPM in RED
     for (int16_t i = 0; i <= RPM_CIRCLE_SEGMENTS; i++)
     {
         color1 = gaugeColor;
@@ -713,16 +781,17 @@ void Dashboard::drawFrame()
     drawNumVel();
     drawNumrpm();
 
-    _tft.fillCircle(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, 14, 0x0290);
+    _tft.fillCircle(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, 14, TFT_RED);
     _tft.fillCircle(SPEED_CIRCLE_CENTER_X, SPEED_CIRCLE_CENTER_Y, 12, TFT_BLACK);
 
-    _tft.fillCircle(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, 14, 0x0290);
+    _tft.fillCircle(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, 14, TFT_RED);
     _tft.fillCircle(RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y, 12, TFT_BLACK);
 
-    _tft.setTextColor(TFT_ORANGE);  
-    _tft.drawCentreString("rpm", RPM_CIRCLE_CENTER_X, 60, 1);
-    _tft.drawCentreString("x100", RPM_CIRCLE_CENTER_X, 70, 1);
-    _tft.drawCentreString("km/h", SPEED_CIRCLE_CENTER_X - 3, 60, 1);
+
+    _tft.setTextColor(TFT_ORANGE);  //ORANGE
+    _tft.drawCentreString("RPM", RPM_CIRCLE_CENTER_X, 60, 1); //*FB Change to capitals
+    _tft.drawCentreString("x100", RPM_CIRCLE_CENTER_X, 70, 1); //*FB Change to capitals
+    _tft.drawCentreString("KM/H", SPEED_CIRCLE_CENTER_X -3 , 60, 1);  //*FB Change to capitals and positions from 60 to 65
 
     drawGear('N');
 }
@@ -739,7 +808,7 @@ void Dashboard::drawNumVel()
         }
         else
         {
-            color2 = purple;
+            color2 = TFT_WHITE;
         }
         if (i % 2 == 0)
         {
@@ -758,6 +827,14 @@ void Dashboard::drawNumrpm()
     double rad = 0.01745;
     for (int16_t i = 0; i <= RPM_CIRCLE_SEGMENTS; i++)
     {
+            if (i < 9)
+        {
+            color2 = TFT_WHITE;
+        }
+        else
+        {
+            color2 = TFT_RED;
+        }
         if (i % 2 == 0)
         {
             _tft.setTextColor(color2);
@@ -1085,10 +1162,10 @@ void Dashboard::drawGear(char gear)
     str[0] = gear;
 
     _tft.setTextColor(TFT_BLACK);
-    _tft.drawCentreString(String((lastVal)), RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y - 7, 2);
+    _tft.drawCentreString(String((lastVal)), RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y - 4, 1);
 
     _tft.setTextColor(TFT_WHITE);
-    _tft.drawCentreString(str, RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y - 7, 2);
+    _tft.drawCentreString(str, RPM_CIRCLE_CENTER_X, RPM_CIRCLE_CENTER_Y - 4, 1);
     lastVal = gear;
 }
 
@@ -1128,4 +1205,10 @@ void Dashboard::drawLogo(int16_t x, int16_t y, const uint16_t *bitmap, int16_t w
     }
 }
 
-#endif // End of Vrevic dashboard *********************************************************************************************************************
+#endif // End of Vrevic dashboard ********************************************************************************************************************* 
+
+
+    
+
+
+

@@ -30,6 +30,10 @@ uint8_t dashRotation = 1; // 3 = normal, 1 = upside down
 uint8_t defaultDashBroadcastAddress[] = {0xB4, 0xBF, 0xE9, 0x6B, 0x26, 0xE0}; // 仪表盘副板 MAC 地址 (实测: B4:BF:E9:6B:26:E0)
 uint16_t dashKeepaliveMillis = 1000; // 无变化时的兜底发送周期 (副板据此判断失联)
 
+// 副板屏2切页: 指定一个遥控器闲置通道 (如 8 = CH8 三档开关; 0/NONE = 不用).
+// 副板按该通道档位区间直接选页: 左档=仪表台 中档=时钟 右档=中控 (页面可在副板 .ino 改).
+uint8_t dashPageChannel = 8;
+
 
 #define MAX_REAL_SPEED 110
 int manualGearRatios[3] = {305, 165, 100}; // TAMIYA gear ratios: 1st 1:32.49, 2nd 1:17.66, 3rd 1:10.66, value div 100 (used for real shifting transmissions only!)
